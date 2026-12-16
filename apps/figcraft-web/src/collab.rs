@@ -65,13 +65,18 @@ fn now_ms() -> u64 {
     js_sys::Date::now() as u64
 }
 
-/// A client id for layer ids: random, never 0.
+/// The largest client id: layer ids are `client << 32 | counter` and cross the host as JSON numbers, so every one must stay a
+/// safe JavaScript integer (below 2^53); a larger client made ids the host rounded and sent back as layers that do not exist.
+const MAX_CLIENT: u32 = (1 << 21) - 1;
+const _: () = assert!(((MAX_CLIENT as u64) << 32 | u32::MAX as u64) < 1 << 53);
+
+/// A client id for layer ids: random, never 0, at most [`MAX_CLIENT`].
 fn random_client() -> u32 {
     let mut buf = [0u8; 4];
     if let Some(crypto) = web_sys::window().and_then(|w| w.crypto().ok()) {
         let _ = crypto.get_random_values_with_u8_array(&mut buf);
     }
-    (u32::from_le_bytes(buf) ^ (js_sys::Math::random() * 4_294_967_295.0) as u32).max(1)
+    ((u32::from_le_bytes(buf) ^ (js_sys::Math::random() * 4_294_967_295.0) as u32) & MAX_CLIENT).max(1)
 }
 
 impl Collab {
